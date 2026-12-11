@@ -568,7 +568,7 @@ def get_trial_publications(path: TrialPath):
 
     One row each: the sources that linked it, their ref types, whether it
     is a results paper (PubMed links it to the trial, or the registry lists
-    it as a result) and whether results were extracted from the abstract. Papers
+    it as a result) and whether it was extracted. Papers
     with extracted results come first, results papers first among them.
     """
     return _json(q.get_publications_for_trial(path.trial))

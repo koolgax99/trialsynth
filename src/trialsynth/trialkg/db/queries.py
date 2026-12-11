@@ -20,17 +20,12 @@ from pydantic import Field
 
 from trialsynth.trialkg.db.client import Neo4jClient, Node, autoclient
 
-# has_publication edge r to a results paper (PubMed names the trial, or the
-# registry lists it as a result); other references are background.
-RESULTS_LINK = "(r.source = 'pubmed' OR r.ref_type IN ['RESULT', 'DERIVED'])"
-# Results papers that count towards a trial's flags and filters.
-TRIAL_RESULTS = "(r.source = 'pubmed' OR r.ref_type = 'DERIVED')"
-# A paper result with something extracted (a study summary, arms, outcomes,
-# criteria, ...), not just an empty node.
-HAS_RESULT = (
-    "-[:has_trial_result]->(x WHERE trim(coalesce(x.study_info, '')) <> '' "
-    "OR EXISTS { (x)-->() })"
-)
+# has_publication edge r to a results paper, as INDRA CoGEx counts one: PubMed
+# names the trial, or the registry lists it as a result. Other references are
+# background.
+RESULTS_LINK = "(r.source = 'pubmed' OR r.ref_type = 'RESULT')"
+# A paper that was extracted (has a TrialResult node).
+HAS_RESULT = "-[:has_trial_result]->()"
 
 __all__ = ["QUERIES", "query", "to_json"]
 
@@ -244,7 +239,7 @@ def get_publications_for_trial(
 ) -> list[dict]:
     """Return a trial's linked papers, one row each: the sources that linked
     it, their ref_types, whether it is a results paper (RESULTS_LINK) and
-    whether results were extracted from the abstract (HAS_RESULT), with the
+    whether it was extracted (HAS_RESULT), with the
     extracted study summary. Papers with extracted results come first, results
     papers first among them."""
     return _rows(
@@ -550,7 +545,7 @@ def _match_trials(params: dict) -> tuple[str, str, dict]:
             "    UNION\n"
             "    MATCH (t:ClinicalTrial)-[r:has_publication]->()"
             "-[:has_embedding]->(node)\n"
-            f"    WHERE {TRIAL_RESULTS} RETURN t\n"
+            f"    WHERE {RESULTS_LINK} RETURN t\n"
             "}\n"
             "WITH t, max(score) AS score"
         )
@@ -573,7 +568,7 @@ def _match_trials(params: dict) -> tuple[str, str, dict]:
             "(t:ClinicalTrial)-[pubs:has_publication*0..1]->()"
             "-[:has_trial_result]->()"
             "-[:has_genetic_criterion]->(:BioEntity {id: $gene})\n"
-            f"WHERE all(r IN pubs WHERE {TRIAL_RESULTS})",
+            f"WHERE all(r IN pubs WHERE {RESULTS_LINK})",
         ),
         (
             "country",
@@ -902,7 +897,7 @@ def get_significant_comparisons_for_drug(
               -[:has_trial_result]->(:TrialResult)
               -[:has_statistical_comparison]->(s:TrialStatisticalComparison)
               -[:has_metric]->(m:TrialMetric)
-        WHERE m.significant AND {TRIAL_RESULTS}
+        WHERE m.significant AND {RESULTS_LINK}
         RETURN s.id AS comparison, s.comparison_name AS name,
                min(m.p_value) AS p_value
         ORDER BY p_value, comparison LIMIT $limit""",

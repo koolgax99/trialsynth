@@ -64,7 +64,7 @@ def _parse_entities(raw):
 
 def _is_priority(source, ref_type):
     """queries.RESULTS_LINK, for one source and ref_type."""
-    return source == "pubmed" or (ref_type or "").upper() in ("RESULT", "DERIVED")
+    return source == "pubmed" or (ref_type or "").upper() == "RESULT"
 
 
 def _trial_tags(source_data_list):

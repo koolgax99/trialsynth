@@ -20,7 +20,7 @@ from pathlib import Path
 from neo4j import GraphDatabase
 
 from trialsynth.trialkg.db import config
-from trialsynth.trialkg.db.queries import HAS_RESULT, TRIAL_RESULTS
+from trialsynth.trialkg.db.queries import HAS_RESULT, RESULTS_LINK
 
 logger = logging.getLogger(__name__)
 
@@ -305,7 +305,7 @@ TRIAL_FLAGS = [
     f"""MATCH (t:ClinicalTrial)
        WHERE EXISTS {{
            (t)-[r:has_publication]->(){HAS_RESULT}
-           WHERE {TRIAL_RESULTS}
+           WHERE {RESULTS_LINK}
        }}
        CALL (t) {{ SET t.has_paper_result = true }}
        IN TRANSACTIONS OF 10000 ROWS""",
@@ -316,7 +316,7 @@ TRIAL_FLAGS = [
            WITH owner WHERE owner:ClinicalTrial RETURN owner AS t
            UNION
            MATCH (t:ClinicalTrial)-[r:has_publication]->(owner)
-           WHERE {TRIAL_RESULTS}
+           WHERE {RESULTS_LINK}
            RETURN t
        }}
        WITH DISTINCT t
