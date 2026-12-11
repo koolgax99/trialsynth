@@ -76,6 +76,7 @@
   #overview > summary { cursor: pointer; }
   #overview.loading .stats-part { opacity: .5; transition: opacity .2s; }
   .stat-tile { min-width: 9rem; line-height: 1.2; }
+  #to-results { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); z-index: 1020; }
 </style>
 </head>
 <body>
@@ -133,7 +134,7 @@
           <datalist id="countries"></datalist>
           <div class="form-check form-switch small">
             <input class="form-check-input" type="checkbox" id="f-has_paper_result">
-            <label class="form-check-label" for="f-has_paper_result">Has a results paper with extracted results</label>
+            <label class="form-check-label" for="f-has_paper_result">Has a results paper</label>
           </div>
           <div class="form-check form-switch small mb-2">
             <input class="form-check-input" type="checkbox" id="f-significant">
@@ -187,6 +188,8 @@
         </details>
         <div id="results"></div>
         <nav id="pager" class="d-flex justify-content-center my-3" aria-label="Result pages"></nav>
+        <button id="to-results" type="button" class="btn btn-primary btn-sm rounded-pill shadow d-none">
+          See the <span id="to-results-count"></span> <i class="bi bi-arrow-down"></i></button>
       </section>
 
       <section id="detail-view" class="d-none">
@@ -449,10 +452,13 @@ async function renderList(params, token, filterEdit = false) {
   const count = `${data.total.toLocaleString()} trial${data.total === 1 ? "" : "s"}`;
   $("total").textContent = count + (params.text ? ` from the ${TEXT_CANDIDATES} closest trials and papers` : "");
   $("nresults").textContent = count;
+  $("to-results-count").textContent = count;
   $("results").innerHTML = data.trials.map(trialCard).join("") ||
     `<div class="text-muted p-4 text-center">No trials match these filters.` +
     (params.text ? ` The text search looks at the ${TEXT_CANDIDATES} closest trials and papers only;
       remove the text to filter all trials.` : "") + `</div>`;
+  resultsSeen.disconnect();
+  resultsSeen.observe($("results"));  // reports where the new list sits
   renderFacet("phase", data.facets.phase, params, phaseName);
   renderFacet("status", data.facets.status, params, human);
   renderFacet("study_type", data.facets.study_type, params, human);
@@ -487,7 +493,7 @@ function trialCard(t) {
       <div class="flex-grow-1">
         <a class="fw-semibold text-body text-decoration-none stretched-link" href="#/trial/${esc(t.id)}">${esc(t.title || nct(t.id))}</a>
         <div class="small text-muted">${esc(nct(t.id))}${year}${t.randomized ? " · randomized" : ""}</div></div>
-      ${t.has_paper_result ? `<span class="badge text-bg-success" title="A results paper has extracted results">
+      ${t.has_paper_result ? `<span class="badge text-bg-success" title="Has a results paper">
         <i class="bi bi-journal-text" aria-hidden="true"></i> paper results</span>` : ""}
       ${lastList.text ? `<span class="badge text-bg-light border" title="Similarity to the text">${esc(t.score.toFixed(2))}</span>` : ""}
     </div>
@@ -612,20 +618,9 @@ async function renderTrial(id, token) {
   pubs ||= []; own ||= [];
   document.title = `${nct(id)}${t.title ? `: ${t.title}` : ""} — trialkg explorer`;
 
-  // Papers whose PubMed record names the trial's NCT id report it and are merged. A results
-  // reference only the registry lists may be about the trial or about related studies, so it
-  // is shown apart; a background reference's extraction is another study's.
-  const papers = pubs.filter(p => p.results_paper && p.has_result && namesTrialOf(p));
-  const cited = pubs.filter(p => p.results_paper && p.has_result && !namesTrialOf(p));
-  // Before enrolment there are no results, so those references can only be earlier studies.
-  // A suspended trial whose start is still an estimate has not enrolled either.
-  const notYet = {not_yet_recruiting: "the trial has not started", withdrawn: "the trial was withdrawn before enrolling"}[t.status]
-    || (t.start_year_anticipated && t.status === "suspended" ? "the trial has not started" : undefined);
-  const openCited = !papers.length && !notYet && cited.length === 1;  // a lone citation opens
-  // The registry keeps an estimated completion on Unknown and Terminated trials, so only an active status counts.
-  const unfinished = !notYet && t.completion_year_anticipated && ["recruiting", "active_not_recruiting", "enrolling_by_invitation", "suspended"].includes(t.status)
-    ? " and the trial is still under way" : "";
-  const interim = unfinished && !t.start_year_anticipated;  // a start still estimated has no interim results
+  // Results papers (PubMed names the trial, or the registry lists it as a result) are merged;
+  // a background reference's extraction is another study's.
+  const papers = pubs.filter(p => p.results_paper && p.has_result);
   const background = pubs.filter(p => !p.results_paper);
   const emptyPapers = pubs.filter(p => p.results_paper && !p.has_result);
   const reg = own[0];
@@ -658,21 +653,19 @@ async function renderTrial(id, token) {
   const n = (k, one, many = one + "s") => `${k.toLocaleString()} ${k === 1 ? one : many}`;
   const shown = Math.min(papers.length, MAX_COMBINED);
   const parts = (k, regOk) => [regOk && "the registry record", k && (papers.length > MAX_COMBINED
-    ? `${k} of the ${papers.length.toLocaleString()} papers naming this trial (the earliest by PubMed ID; the rest are under Papers)` : n(k, "paper") + " naming this trial")].filter(Boolean);
+    ? `${k} of the ${papers.length.toLocaleString()} papers on this trial (the earliest by PubMed ID; the rest are under Papers)` : n(k, "paper") + " on this trial")].filter(Boolean);
   const links = list => capped(null, list.map(p =>
     `<a class="me-2" target="_blank" rel="noopener" href="${pubmedUrl(p.id)}">PMID ${esc(pmid(p.id))}</a>`), 20, "papers");
   // Why the linked papers are or are not merged, in one sentence.
   // c: "combined here", "to be combined here" when some could not be read, or "" when a note below says which are not
   const accounting = (c = "combined here") => {
     const kinds = [
-      papers.length && `${papers.length} name${papers.length === 1 ? "s" : ""} ${esc(nct(id))}${papers.length > MAX_COMBINED
+      papers.length && `${papers.length} report${papers.length === 1 ? "s" : ""} ${esc(nct(id))}${papers.length > MAX_COMBINED
         ? `; ${MAX_COMBINED} are ${(c || "combined").replace(/ here$/, "")} and the rest are listed below` : c ? ` and ${papers.length === 1 ? "is" : "are"} ${c}` : ""}`,
-      cited.length && `${cited.length} cited by the registry as results, though ${cited.length === 1 ? "its PubMed record does" : "their PubMed records do"} not name the trial (listed below${notYet ? cited.length === 1 ? " as an earlier study" : " as earlier studies" : ""})`,
       background.length && `${background.length} background reference${background.length === 1 ? "" : "s"}, cited by the registry for context`,
       emptyPapers.length && `${pcount(emptyPapers.length, "paper")} with nothing extracted`,
     ].filter(Boolean);
-    const one = papers.length ? `which names ${esc(nct(id))}${c ? ` and is ${c}` : ""}`
-      : cited.length ? `cited by the registry as results, though its PubMed record does not name the trial (listed below${notYet ? " as an earlier study" : ""})`
+    const one = papers.length ? `which reports ${esc(nct(id))}${c ? ` and is ${c}` : ""}`
       : background.length ? "a background reference, which describes another study" : "a paper with nothing extracted";
     // "599 linked papers: all background references", not "599 linked papers: 599 background references".
     return !pubs.length ? "" : pubs.length === 1 ? `1 linked paper, ${one}.`
@@ -686,25 +679,23 @@ async function renderTrial(id, token) {
   ].filter(Boolean).join(" · ");
 
   // The other linked papers by kind: [short form inside a bracket, whole form when it is the only kind].
-  const otherKinds = mainUnsure => [cited.length && [`${cited.length} ${notYet ? (cited.length === 1 ? "earlier study" : "earlier studies") : (cited.length === 1 ? "registry-cited result paper" : "registry-cited result papers")}${
-      mainUnsure ? `, ${cited.length === 1 ? "which" : "one of which"} may be the trial's main report` : ""}`],
-    background.length && [`${background.length} background`, n(background.length, "background reference")],
+  const otherKinds = () => [background.length && [`${background.length} background`, n(background.length, "background reference")],
     emptyPapers.length && [`${emptyPapers.length} with nothing extracted`, `${n(emptyPapers.length, papers.length ? "other linked paper" : "linked paper")} with nothing extracted`],
   ].filter(Boolean).map(([short, whole = short]) => [short, whole]);
-  const otherPapers = mainUnsure => { const kinds = otherKinds(mainUnsure); return kinds.length > 1
-    ? `${n(pubs.length - papers.length, papers.length ? "other linked paper" : "linked paper")} (${kinds.map(([short]) => short).join(mainUnsure ? "; " : ", ")})`
+  const otherPapers = () => { const kinds = otherKinds(); return kinds.length > 1
+    ? `${n(pubs.length - papers.length, papers.length ? "other linked paper" : "linked paper")} (${kinds.map(([short]) => short).join(", ")})`
     : kinds[0][1]; };
   // What the results card is made of, for k papers actually combined (fewer when some could not be read).
-  // lost: why some sources are missing, e.g. "1 paper naming this trial could not be loaded".
-  const intro = (k, lost = "", regOk = !!reg, pooled = false, mainUnsure = false, tabbed = false) => `
+  // lost: why some sources are missing, e.g. "1 paper on this trial could not be loaded".
+  const intro = (k, lost = "", regOk = !!reg, pooled = false, tabbed = false) => `
     <p class="small text-muted mb-1">${parts(k, regOk).length ? `${parts(k, regOk).length > 1 ? "Combined from" : "From"} ${parts(k, regOk).join(" and ")}${lost ? `; ${lost}` : ""}. `
       : lost ? `${lost.charAt(0).toUpperCase()}${lost.slice(1)}. ` : !pubs.length
-      ? "This trial has no registry results record and no linked papers. " : !cited.length ? "No results were extracted for this trial. " : ""}${
-      regOk && !papers.length && pubsOk ? `The registry record gives the design and eligibility; outcome values come only from papers that
-      name the trial, and ${pubs.length ? "no paper naming it has extracted results" : "none are linked"}. ` : ""}${
-      otherKinds(mainUnsure).length ? `${otherPapers(mainUnsure)}
+      ? "This trial has no registry results record and no linked papers. " : "No results were extracted for this trial. "}${
+      regOk && !papers.length && pubsOk ? `The registry record gives the design and eligibility; outcome values come only from results
+      papers, and ${pubs.length ? "no results paper has extracted results" : "none are linked"}. ` : ""}${
+      otherKinds().length ? `${otherPapers()}
       ${pubs.length - papers.length === 1 ? "is" : "are"} under ${tabbed ? '<button type="button" class="btn btn-link btn-sm p-0 align-baseline go-tab" data-tab="tab-papers">Papers</button>' : "Papers"}.` : ""}</p>
-    ${regOk || k || cited.length ? `<p class="small text-muted mb-2">${k
+    ${regOk || k ? `<p class="small text-muted mb-2">${k
       ? `Values are as each abstract states them${pooled ? ", and a paper may pool several trials" : ""}; ` : ""}<span class="ev-demo"
       aria-hidden="true">?</span><span class="visually-hidden">${k ? "the" : "The"} Show source sentence button</span> shows the sentence a value
       was taken from${k ? ", and — means nothing was extracted for that arm" : ""}.</p>` : ""}`;
@@ -729,18 +720,8 @@ async function renderTrial(id, token) {
   const box = $("combined");
   if (box) {
     // The Papers tab: why each linked paper is or is not combined, then the ones that are not.
-    box.$data = {id, reg, papers, notYet, citedN: cited.length, unfinished: !!unfinished, accounting, intro, listLost, pubCount: pubs.length, cache: kept?.cache || new Map(), keep: kept?.keep,
-      related: `${cited.length ? `<section class="mb-4" id="cited-papers" tabindex="-1"><h3 class="h6 section-title">${notYet ? "Earlier studies the registry cites as results"
-        : "Cited by the registry as results"} (${cited.length})</h3>
-      <p class="small text-muted note">${cited.length === 1
-        ? (notYet ? `Since ${notYet}, this paper describes another, earlier study.`
-          : `Its PubMed record does not name ${esc(nct(id))}${unfinished}, so it ${interim ? "may report interim findings of this trial, or an earlier or related study" : unfinished ? "most likely describes an earlier or related study" : "may report this trial or a related study"}.`) + " It is"
-        : (notYet ? `Since ${notYet}, these papers describe other, earlier studies.`
-          : `Their PubMed records do not name ${esc(nct(id))}${unfinished}, so they ${interim ? "may report interim findings of this trial, or earlier or related studies" : unfinished ? "most likely describe earlier or related studies" : "may report this trial or related studies"}.`) + " They are"}
-        not combined with this trial's results.${openCited ? ""
-          : cited.length === 1 ? " Open it to load what was extracted from it." : " Open a paper to load what was extracted from it."}</p>
-      ${cappedCards(cited.map(p => paperCard(p, openCited)), "papers")}</section>` : ""}
-    ${background.length || emptyPapers.length ? `<section class="small"><h3 class="h6 section-title">Other linked papers</h3>
+    box.$data = {id, reg, papers, accounting, intro, listLost, pubCount: pubs.length, cache: kept?.cache || new Map(), keep: kept?.keep,
+      related: `${background.length || emptyPapers.length ? `<section class="small"><h3 class="h6 section-title">Other linked papers</h3>
       ${background.length ? `<div class="sub-block"><p class="text-muted mb-1">Background references (${background.length}): the registry cites ${background.length === 1
         ? "it" : "them"} for context, not as results, so what was extracted is not shown.</p>${links(background)}</div>` : ""}
       ${emptyPapers.length ? `<div class="sub-block"><p class="text-muted mb-1 mt-2">Linked results papers with nothing extracted (${emptyPapers.length}): nothing
@@ -835,12 +816,10 @@ const firstSentence = text => { if (text.length <= 160) return text;
 const studyInfo = text => (text || "").replace(/\s*\(\s*PMID:?\s*\d+\s*\)/gi, "").replace(/(\(\s*)PMID:?\s*\d+[\s,;]+/gi, "$1")
   .replace(/[\s,;]+PMID:?\s*\d+(?=\s*\))/gi, "").replace(/\s*\bPMID:?\s*\d+[.:]?/gi, "").replace(/\s+([.,;])/g, "$1").replace(/\s{2,}/g, " ").trim();  // the link names the PMID
 // The section heading already says how a paper is linked; only a mixed link adds to it.
-const namesTrialOf = p => p.sources.includes("pubmed") || p.ref_types.includes("DERIVED");
-const linkKind = p => namesTrialOf(p) && p.ref_types.includes("RESULT") ? "also listed by the registry as a result" : "";
 const paperCard = (p, open) => `<details class="paper border rounded mb-2" data-pmid="${esc(pmid(p.id))}"${open ? " open" : ""}>
   <summary class="px-3 py-2"><span class="fw-semibold">PMID ${esc(pmid(p.id))}</span>${p.study_info
       ? ` <span class="small snippet">${esc(firstSentence(studyInfo(p.study_info)))}</span>` : ""}
-    ${linkKind(p) ? `<span class="text-muted small">· ${linkKind(p)}</span>` : ""} <span class="paper-counts small text-muted"></span><span class="find-in small"></span></summary>
+    <span class="paper-counts small text-muted"></span><span class="find-in small"></span></summary>
   <div class="paper-body px-3 pb-3"></div></details>`;
 
 // One paper's extraction, grouped by arm and by comparison. A protocol's planned value that only
@@ -1048,8 +1027,8 @@ async function loadCombined(box, retry = false) {
   const elsewhereLost = [...merged.flatMap((p, i) => elsewhere[i] ? [`PMID ${pmid(p.id)}'s summary names ${andList(elsewhere[i])} rather than this trial, so it is not combined`] : []),
     ...reviewIds.length ? [`${andList(reviewIds)} ${reviewIds.length === 1 ? "is a review article, so it is" : "are review articles, so they are"} not combined`] : []];
   // The Papers tab has its own section for papers on another trial, so its note leaves them out.
-  const lostOf = mine => [...mine, nFailed && `${pcount(nFailed, "paper", "papers")} naming this trial could not be loaded`,
-    unread.length && `nothing could be read from ${pcount(unread.length, "paper", "papers")} naming this trial`].filter(Boolean).join("; ");
+  const lostOf = mine => [...mine, nFailed && `${pcount(nFailed, "paper", "papers")} on this trial could not be loaded`,
+    unread.length && `nothing could be read from ${pcount(unread.length, "paper", "papers")} on this trial`].filter(Boolean).join("; ");
   const paperLost = lostOf(elsewhereLost), tabLost = lostOf([]);
 
   // What kind of paper it is, from its whole design text: "a secondary analysis of ...", "pooled data from ...".
@@ -1089,10 +1068,8 @@ async function loadCombined(box, retry = false) {
     const g = `${head}${tails.map(t => head ? t.replace(/^(?:by|in|of|for|with|from)\s+/i, "") : t).join("; ")}${ns.length > 3 ? "; …" : ""}`;
     return g.length > 110 ? `${g.slice(0, 109).replace(/\s+\S*$/, "")}…` : g;
   };
-  // Result papers the registry cites without naming a finished trial may hold its main report: then no paper's block opens itself.
-  const mainUnsure = d.citedN > 0 && !d.notYet && !d.unfinished && papers.length > 3;
-  const perPaper = (list, title, body, size, names = measured, openFirst = !mainUnsure) => list.map((s, i) => list.length > 3
-    ? `<details class="res-block sub-block mt-2"${i || !openFirst ? "" : " open"}><summary class="small"><span class="fw-semibold src-label">${
+  const perPaper = (list, title, body, size, names = measured) => list.map((s, i) => list.length > 3
+    ? `<details class="res-block sub-block mt-2"${i ? "" : " open"}><summary class="small"><span class="fw-semibold src-label">${
       s.protocol ? `${title(s)} · ` : ""}${label(s)}</span> <span class="text-muted">(<span class="fold-n" data-label="${esc(size(s))}">${size(s)}</span>)${(g => g ? ` — ${esc(g)}` : "")(gist(s, names))}</span></summary>
       <p class="small mb-1">${s.info ? `<span class="text-muted">${esc(firstSentence(studyInfo(s.info)))}</span> ` : ""}<a href="${s.href}" target="_blank" rel="noopener">PMID ${esc(s.pmid)} on PubMed <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a></p>
       ${body(s)}</details>`
@@ -1220,10 +1197,10 @@ async function loadCombined(box, retry = false) {
     ${other.length ? `<section class="mb-4"><h3 class="h6 section-title">Naming this trial but reporting another (${other.length})</h3>
       <p class="small text-muted note">${other.length === 1 ? "Its summary names" : "Each one's summary names"} a different trial rather than this one, so ${other.length === 1 ? "it is" : "they are"} not combined.</p>
       ${other.map(p => paperCard(p, false)).join("")}</section>` : ""}
-    ${reviews.length ? `<section class="mb-4"><h3 class="h6 section-title">Reviews naming this trial (${reviews.length})</h3>
+    ${reviews.length ? `<section class="mb-4"><h3 class="h6 section-title">Reviews on this trial (${reviews.length})</h3>
       <p class="small text-muted note">A review summarises several studies, so ${reviews.length === 1 ? "its values are" : "their values are"} not combined with this trial's results.</p>
       ${reviews.map(p => paperCard(p, false)).join("")}</section>` : ""}
-    ${unmerged.length ? `<section class="mb-4"><h3 class="h6 section-title">More papers naming this trial (${unmerged.length})</h3>
+    ${unmerged.length ? `<section class="mb-4"><h3 class="h6 section-title">More papers on this trial (${unmerged.length})</h3>
       <p class="small text-muted note">Only the first ${MAX_COMBINED} by PubMed ID are combined; open ${unmerged.length === 1 ? "this one" : "one"} to load what was extracted from it.</p>
       ${cappedCards(unmerged.map(p => paperCard(p, false)), "papers")}</section>` : ""}` : "";
   const papersTab = d.pubCount ? `${d.accounting() ? `<p class="small text-muted note">${d.accounting(apart.some(Boolean) ? "" : nFailed || unread.length ? "to be combined here" : undefined)}${!tabLost ? "" : d.pubCount === 1 ? ` ${tabLost.charAt(0).toUpperCase()}${tabLost.slice(1)}.` : ` Of these, ${tabLost}.`}</p>` : ""}${sourcesList}${d.related}` : "";
@@ -1241,7 +1218,7 @@ async function loadCombined(box, retry = false) {
   const regShown = !!registry && !!(regArms.length || regCrit.length || registry.genes.length);
   const lost = [d.reg && !regd && "the registry record could not be loaded", registry && !regShown && (regFailed.length ? "part of the registry record could not be loaded" : "nothing was extracted from the registry record"),
     d.listLost && `${d.listLost} could not be loaded`, paperLost].filter(Boolean).join(", and ");
-  if ($("res-intro")) $("res-intro").innerHTML = d.intro(papers.length, lost, regShown, papers.some(s => s.pooled), mainUnsure, tabs.some(([k]) => k === "papers"));
+  if ($("res-intro")) $("res-intro").innerHTML = d.intro(papers.length, lost, regShown, papers.some(s => s.pooled), tabs.some(([k]) => k === "papers"));
   const notes = [failed.length && `Could not load ${esc(failed.join(", "))}${regShown || papers.length ? "; what loaded is shown" : ""}.
       <button type="button" class="btn btn-sm btn-outline-secondary ms-2 retry">Retry</button>`,
     unread.length && `Nothing could be read for ${esc(unread.join(", "))}.`].filter(Boolean);
@@ -2036,12 +2013,12 @@ document.addEventListener("click", e => {
   // Retry re-runs only what failed: one paper, the trial's failed sources, the overview, or else the page.
   if (el.classList.contains("load-unopened")) return loadUnopened(el);
   if (el.classList.contains("go-tab")) {
-    const t = $(el.dataset.tab), to = $("cited-papers") || t;
+    const t = $(el.dataset.tab);
     if (!t) return;
     if ($("find")?.value) { $("find").value = ""; findInTrial(""); }
     bootstrap.Tab.getOrCreateInstance(t).show();
-    to.scrollIntoView?.({block: "start"});
-    return to.focus();
+    t.scrollIntoView?.({block: "start"});
+    return t.focus();
   }
   if (el.classList.contains("retry")) {
     if (el.closest("#overview")) return renderStats(lastList, nav);
@@ -2108,6 +2085,10 @@ document.addEventListener("toggle", e => {
   if (e.target.open) drawVisible();
 }, true);
 
+$("to-results").addEventListener("click", () => $("results").scrollIntoView({behavior: "smooth"}));
+// Shown while the trial list starts below the bottom of the screen.
+const resultsSeen = new IntersectionObserver(([e]) => $("to-results").classList.toggle("d-none",
+  e.isIntersecting || e.boundingClientRect.top < 0 || !$("results").children.length));
 $("pager").addEventListener("click", e => {  // a plain click; a modified one opens a new tab
   if (e.target.closest("a") && !e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) focusTotal = true;
 });
