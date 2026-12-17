@@ -1,9 +1,10 @@
-"""Every read trialkg serves. The REST API and the trial results page
-all call these functions.
+"""Every read trialkg serves. The REST API (trialkg.web.api), the MCP
+server (trialkg.mcp.server) and the trial results page all call these
+functions, so each read's Cypher lives in one place.
 
-Functions marked @query are public: each has a REST route in
-trialkg.web.api, built from its parameters and docstring. The
-rest serve only the trial results page.
+The functions before the "Trial results page only" section are public: the
+REST API has a route for each, and the MCP server exposes a chosen few as
+tools.
 
 Ported from indra_cogex.client.queries (the trial result functions) and from
 trialkg-db-bench (the cross-trial queries). One change from CoGEx: node
@@ -27,9 +28,7 @@ RESULTS_LINK = "(r.source = 'pubmed' OR r.ref_type = 'RESULT')"
 # A paper that was extracted (has a TrialResult node).
 HAS_RESULT = "-[:has_trial_result]->()"
 
-__all__ = ["QUERIES", "query", "to_json"]
-
-QUERIES = []
+__all__ = ["public_signature", "to_json"]
 
 Pmid = Annotated[
     str, Field(description="PubMed ID, digits only, e.g. 33264544")
@@ -94,32 +93,13 @@ MeaningLimit = Annotated[
 ]
 
 
-def query(func):
-    """Expose a function as a REST route.
-
-    Parameters
-    ----------
-    func :
-        A function with a keyword-only ``client`` argument, which the shared
-        client fills when the caller leaves it out.
-
-    Returns
-    -------
-    :
-        The wrapped function, also added to ``QUERIES``.
-    """
-    func = autoclient(func)
-    QUERIES.append(func)
-    return func
-
-
 def public_signature(func) -> inspect.Signature:
     """Return the signature callers of a query function see.
 
     Parameters
     ----------
     func :
-        A function registered with ``query``.
+        A query function decorated with ``autoclient``.
 
     Returns
     -------
@@ -171,7 +151,7 @@ def _rows(client: Neo4jClient, cypher: str, **params) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
-@query
+@autoclient
 def get_entity(curie: Entity, *, client: Neo4jClient) -> Node | None:
     """Return one BioEntity (its name), or nothing if the graph lacks it."""
     return client.query_node(
@@ -179,7 +159,7 @@ def get_entity(curie: Entity, *, client: Neo4jClient) -> Node | None:
     )
 
 
-@query
+@autoclient
 def get_trial(trial: Trial, *, client: Neo4jClient) -> Node | None:
     """Return one registry trial: title, status, phase, design and dates."""
     return client.query_node(
@@ -187,7 +167,7 @@ def get_trial(trial: Trial, *, client: Neo4jClient) -> Node | None:
     )
 
 
-@query
+@autoclient
 def get_drugs_for_trial(trial: Trial, *, client: Neo4jClient) -> list[Node]:
     """Return the drugs a trial tests (registry interventions,
     ChEBI/DrugBank/MeSH)."""
@@ -198,7 +178,7 @@ def get_drugs_for_trial(trial: Trial, *, client: Neo4jClient) -> list[Node]:
     )
 
 
-@query
+@autoclient
 def get_diseases_for_trial(trial: Trial, *, client: Neo4jClient) -> list[Node]:
     """Return the conditions a trial studies."""
     return client.query_nodes(
@@ -208,7 +188,7 @@ def get_diseases_for_trial(trial: Trial, *, client: Neo4jClient) -> list[Node]:
     )
 
 
-@query
+@autoclient
 def get_trial_result_for_pmid(
     pmid: Pmid, *, client: Neo4jClient
 ) -> list[Node]:
@@ -220,7 +200,7 @@ def get_trial_result_for_pmid(
     )
 
 
-@query
+@autoclient
 def get_trial_result_for_trial(
     trial: Trial, *, client: Neo4jClient
 ) -> list[Node]:
@@ -233,7 +213,7 @@ def get_trial_result_for_trial(
     )
 
 
-@query
+@autoclient
 def get_publications_for_trial(
     trial: Trial, *, client: Neo4jClient
 ) -> list[dict]:
@@ -261,7 +241,7 @@ def get_publications_for_trial(
     )
 
 
-@query
+@autoclient
 def get_sites_for_trial(trial: Trial, *, client: Neo4jClient) -> list[Node]:
     """Return a trial's sites: facility, city, state, country and the
     registry's latitude and longitude (missing when the registry has no
@@ -273,7 +253,7 @@ def get_sites_for_trial(trial: Trial, *, client: Neo4jClient) -> list[Node]:
     )
 
 
-@query
+@autoclient
 def get_site_countries(*, client: Neo4jClient) -> list[dict]:
     """Return every country with trial sites and its number of sites, most
     first. browse_trials matches country names exactly as given here."""
@@ -291,7 +271,7 @@ def get_site_countries(*, client: Neo4jClient) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
-@query
+@autoclient
 def get_arms_for_trial_result(
     trial_result: Result, *, client: Neo4jClient
 ) -> list[Node]:
@@ -303,7 +283,7 @@ def get_arms_for_trial_result(
     )
 
 
-@query
+@autoclient
 def get_as_run_arms_for_trial_result(
     trial_result: Result, *, client: Neo4jClient
 ) -> list[Node]:
@@ -316,7 +296,7 @@ def get_as_run_arms_for_trial_result(
     )
 
 
-@query
+@autoclient
 def get_metrics_for_arm(
     trial_result: Result, arm: Arm | None = None, *, client: Neo4jClient
 ) -> list[Node]:
@@ -334,7 +314,7 @@ def get_metrics_for_arm(
     )
 
 
-@query
+@autoclient
 def get_adverse_events_for_arm(arm: Arm, *, client: Neo4jClient) -> list[Node]:
     """Return the adverse events reported for one arm."""
     return client.query_nodes(
@@ -344,7 +324,7 @@ def get_adverse_events_for_arm(arm: Arm, *, client: Neo4jClient) -> list[Node]:
     )
 
 
-@query
+@autoclient
 def get_adverse_events_for_trial(
     trial_result: Result, *, client: Neo4jClient
 ) -> list[Node]:
@@ -356,7 +336,7 @@ def get_adverse_events_for_trial(
     )
 
 
-@query
+@autoclient
 def get_criteria_for_trial_result(
     trial_result: Result, *, client: Neo4jClient
 ) -> list[Node]:
@@ -370,7 +350,7 @@ def get_criteria_for_trial_result(
     )
 
 
-@query
+@autoclient
 def get_outcomes_for_trial_result(
     trial_result: Result, *, client: Neo4jClient
 ) -> list[Node]:
@@ -382,7 +362,7 @@ def get_outcomes_for_trial_result(
     )
 
 
-@query
+@autoclient
 def get_statistical_comparisons_for_trial_result(
     trial_result: Result, *, client: Neo4jClient
 ) -> list[Node]:
@@ -395,7 +375,7 @@ def get_statistical_comparisons_for_trial_result(
     )
 
 
-@query
+@autoclient
 def get_metrics_for_statistical_comparison(
     stat_comparison: Comparison, *, client: Neo4jClient
 ) -> list[Node]:
@@ -407,7 +387,7 @@ def get_metrics_for_statistical_comparison(
     )
 
 
-@query
+@autoclient
 def get_genes_for_trial_result(
     trial_result: Result, *, client: Neo4jClient
 ) -> list[Node]:
@@ -420,27 +400,30 @@ def get_genes_for_trial_result(
     )
 
 
-@query
+@autoclient
 def get_full_trial_result(
-    pmid: Pmid, arm: Arm | None = None, *, client: Neo4jClient
+    trial_result: Result, arm: Arm | None = None, *, client: Neo4jClient
 ) -> dict[str, Any] | None:
-    """Return everything extracted from one publication: arms, metrics,
-    adverse events, criteria, outcomes, comparisons with their metrics and
-    genes, or nothing if none."""
-    results = get_trial_result_for_pmid(pmid, client=client)
-    if not results:
+    """Return everything extracted from one trial result, from a paper or
+    a registry record: arms, as-run arms (registry only), metrics, adverse
+    events, criteria, outcomes, comparisons with their metrics and genes, or
+    nothing if the graph lacks it. With arm, only that arm's metrics."""
+    node = client.query_node(
+        "MATCH (r:TrialResult {id: $result_id}) RETURN r",
+        result_id=trial_result,
+    )
+    if node is None:
         return None
-    node = results[0]
-    rid = f"{node.db_ns.lower()}:{node.db_id}"
     return {
         "result": node,
-        "arms": get_arms_for_trial_result(rid, client=client),
-        "metrics": get_metrics_for_arm(rid, arm=arm, client=client),
-        "adverse_events": get_adverse_events_for_trial(rid, client=client),
-        "criteria": get_criteria_for_trial_result(rid, client=client),
-        "outcomes": get_outcomes_for_trial_result(rid, client=client),
+        "arms": get_arms_for_trial_result(trial_result, client=client),
+        "as_run_arms": get_as_run_arms_for_trial_result(trial_result, client=client),
+        "metrics": get_metrics_for_arm(trial_result, arm=arm, client=client),
+        "adverse_events": get_adverse_events_for_trial(trial_result, client=client),
+        "criteria": get_criteria_for_trial_result(trial_result, client=client),
+        "outcomes": get_outcomes_for_trial_result(trial_result, client=client),
         "comparisons": get_statistical_comparisons_for_trial_result(
-            rid, client=client
+            trial_result, client=client
         ),
         # Every comparison's metrics in one read; an id names its comparison
         # (pubmed:1#cmp0.m2 belongs to pubmed:1#cmp0).
@@ -448,9 +431,9 @@ def get_full_trial_result(
             "MATCH (:TrialResult {id: $result_id})"
             "-[:has_statistical_comparison]->(:TrialStatisticalComparison)"
             "-[:has_metric]->(m:TrialMetric) RETURN m",
-            result_id=rid,
+            result_id=trial_result,
         ),
-        "genes": get_genes_for_trial_result(rid, client=client),
+        "genes": get_genes_for_trial_result(trial_result, client=client),
     }
 
 
@@ -591,7 +574,7 @@ def _match_trials(params: dict) -> tuple[str, str, dict]:
     return match, full_match, params
 
 
-@query
+@autoclient
 def browse_trials(
     text: TextFilter = None,
     phase: PhaseFilter = None,
@@ -672,7 +655,7 @@ def browse_trials(
     }
 
 
-@query
+@autoclient
 def trial_stats(
     text: TextFilter = None,
     phase: PhaseFilter = None,
@@ -747,7 +730,7 @@ def _trial_stats(filters: tuple, client: Neo4jClient) -> dict[str, Any]:
     }
 
 
-@query
+@autoclient
 def get_trial_results_for_gene(
     gene: Gene, limit: Limit = 100, *, client: Neo4jClient
 ) -> list[Node]:
@@ -761,7 +744,7 @@ def get_trial_results_for_gene(
     )
 
 
-@query
+@autoclient
 def get_trial_results_for_drug(
     drug: Drug, limit: Limit = 100, *, client: Neo4jClient
 ) -> list[Node]:
@@ -777,7 +760,7 @@ def get_trial_results_for_drug(
     )
 
 
-@query
+@autoclient
 def get_trial_results_for_disease(
     disease: Disease, limit: Limit = 100, *, client: Neo4jClient
 ) -> list[Node]:
@@ -794,7 +777,7 @@ def get_trial_results_for_disease(
     )
 
 
-@query
+@autoclient
 def get_trials_for_marker(
     gene: Annotated[
         str, Field(description="Gene or variant CURIE, e.g. hgnc:3236")
@@ -818,7 +801,7 @@ def get_trials_for_marker(
     )
 
 
-@query
+@autoclient
 def get_trials_for_condition_and_drug(
     disease: Disease, drug: Drug, limit: Limit = 100, *, client: Neo4jClient
 ) -> list[dict]:
@@ -836,7 +819,7 @@ def get_trials_for_condition_and_drug(
     )
 
 
-@query
+@autoclient
 def get_adverse_events_for_drug(
     drug: Drug, limit: Limit = 20, *, client: Neo4jClient
 ) -> list[dict]:
@@ -858,7 +841,7 @@ def get_adverse_events_for_drug(
     )
 
 
-@query
+@autoclient
 def search_criteria(
     text: CriterionText,
     limit: Limit = 100,
@@ -883,7 +866,7 @@ def search_criteria(
     )
 
 
-@query
+@autoclient
 def search_entities(
     text: EntityText,
     limit: EntityLimit = 10,
@@ -914,7 +897,7 @@ def search_entities(
     )
 
 
-@query
+@autoclient
 def get_top_conditions(
     limit: Limit = 10, *, client: Neo4jClient
 ) -> list[dict]:
@@ -930,7 +913,7 @@ def get_top_conditions(
     )
 
 
-@query
+@autoclient
 def get_top_interventions(
     limit: Limit = 10, *, client: Neo4jClient
 ) -> list[dict]:
@@ -946,7 +929,7 @@ def get_top_interventions(
     )
 
 
-@query
+@autoclient
 def search_by_meaning(
     text: MeaningText,
     limit: MeaningLimit = 10,
@@ -954,7 +937,8 @@ def search_by_meaning(
     client: Neo4jClient,
 ) -> list[dict]:
     """Return trials and papers whose title and summary (or abstract) are
-    closest in meaning to the text. Papers carry no title in the graph."""
+    closest in meaning to the text. Papers carry no title in the graph;
+    summary is the study summary extracted from a paper's abstract."""
     from trialsynth.trialkg.embed import embed
 
     return _rows(
@@ -964,7 +948,10 @@ def search_by_meaning(
         YIELD node, score
         MATCH (owner)-[:has_embedding]->(node)
         RETURN owner.id AS id, labels(owner)[0] AS label,
-               owner.title AS title, score
+               owner.title AS title,
+               COLLECT { MATCH (owner:Publication)-[:has_trial_result]->(r)
+                         RETURN r.study_info }[0] AS summary,
+               score
         ORDER BY score DESC, id""",
         vector=embed(text),
         limit=limit,

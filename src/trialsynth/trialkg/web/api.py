@@ -116,6 +116,7 @@ class TrialStatisticalComparison(Node):
 class FullTrialResult(BaseModel):
     result: TrialResult
     arms: list[TrialArm]
+    as_run_arms: list[TrialAsRunArm]
     metrics: list[TrialMetric]
     adverse_events: list[TrialAdverseEvent]
     criteria: list[TrialCriterion]
@@ -219,6 +220,7 @@ class MeaningHit(BaseModel):
     id: str
     label: str
     title: str | None
+    summary: str | None
     score: float
 
 
@@ -568,7 +570,8 @@ def search_by_meaning(query: MeaningSearch):
     """Find trials and papers closest in meaning to free text
 
     Matches trial titles and summaries, and paper abstracts. Papers carry
-    no title in the graph.
+    no title in the graph; summary is the study summary extracted from a
+    paper's abstract.
     """
     return _json(q.search_by_meaning(query.text, query.limit))
 
@@ -597,7 +600,9 @@ def get_full_trial_result(path: PmidPath, query: ArmQuery):
     Arms, metrics, adverse events, criteria, outcomes, comparisons and
     genes. With arm, only that arm's metrics.
     """
-    return _found(q.get_full_trial_result(path.pmid, query.arm))
+    return _found(
+        q.get_full_trial_result(f"pubmed:{path.pmid}#result", query.arm)
+    )
 
 
 @api_blueprint.get(
