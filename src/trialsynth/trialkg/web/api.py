@@ -128,6 +128,13 @@ class FullTrialResult(BaseModel):
 # Rows
 
 
+class PublicationTrial(BaseModel):
+    id: str
+    title: str | None
+    sources: list[str]
+    ref_types: list[str]
+
+
 class PublicationLink(BaseModel):
     id: str
     sources: list[str]
@@ -584,6 +591,16 @@ def search_by_meaning(query: MeaningSearch):
 def get_publication_results(path: PmidPath):
     """Get the trial result extracted from a paper's abstract"""
     return _json(q.get_trial_result_for_pmid(path.pmid))
+
+
+@api_blueprint.get(
+    "/publications/<pmid>/trials",
+    tags=[trials_tag],
+    responses={200: _list(PublicationTrial)},
+)
+def get_publication_trials(path: PmidPath):
+    """Get the trials a paper is linked to, by the registry or PubMed"""
+    return _json(q.get_trials_for_publication(path.pmid))
 
 
 @api_blueprint.get(

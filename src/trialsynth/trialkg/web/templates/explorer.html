@@ -49,6 +49,8 @@
   button.facet-row.active:hover { background: #0b5ed7; }
   .facet-row.unknown { color: #6c757d; }
   .facet-group.collapsed .facet-row.extra { display: none; }
+  .filter-section { background: #fff; border: 1px solid #dee2e6; border-radius: .375rem; padding: .5rem .6rem; margin-bottom: .5rem; }
+  .filter-title { font-weight: 600; font-size: .875rem; margin-bottom: .25rem; }
   .trial-card { transition: box-shadow .1s; }
   .trial-card:hover { box-shadow: 0 2px 8px rgba(0,0,0,.12); }
   .trial-card .ent { position: relative; z-index: 2; }
@@ -167,7 +169,7 @@
     <label for="q" class="visually-hidden">Search trials</label>
     <div class="input-group">
       <input id="q" class="form-control" autocomplete="off"
-             placeholder="Describe trials, or type a condition, drug, gene or NCT id">
+             placeholder="Describe trials, or type a condition, drug, gene, NCT id or PMID">
       <button id="go" class="btn btn-primary" type="button" aria-label="Search"><i class="bi bi-search"></i></button>
     </div>
     <div id="suggest" class="list-group shadow d-none" tabindex="-1"></div>
@@ -181,40 +183,50 @@
 <div class="container-fluid py-3">
   <div class="row g-3">
     <aside id="filters" class="col-lg-3 col-xl-2">
-      <div id="sidebar" class="offcanvas-lg offcanvas-start bg-white border rounded" tabindex="-1"
+      <div id="sidebar" class="offcanvas-lg offcanvas-start bg-light border rounded" tabindex="-1"
            aria-labelledby="filters-title">
         <div class="offcanvas-header d-lg-none">
-          <h5 class="offcanvas-title" id="filters-title">Filters</h5>
+          <h5 class="offcanvas-title" id="filters-title">Filter options</h5>
           <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#sidebar"
                   aria-label="Close filters"></button>
         </div>
-        <div class="offcanvas-body d-block p-3">
-          <div class="fw-semibold small mb-1" id="l-phase">Phase</div>
-          <div id="f-phase" class="facet-group mb-3" role="group" aria-labelledby="l-phase"></div>
-          <div class="fw-semibold small mb-1" id="l-status">Status</div>
-          <div id="f-status" class="facet-group mb-3" role="group" aria-labelledby="l-status"></div>
-          <div class="fw-semibold small mb-1" id="l-study_type">Study type</div>
-          <div id="f-study_type" class="facet-group mb-3" role="group" aria-labelledby="l-study_type"></div>
-
-          <fieldset class="mb-3">
-            <legend class="fw-semibold small mb-1">Start year</legend>
+        <div class="offcanvas-body d-block p-2">
+          <h2 class="h6 fw-bold mb-2 px-1 d-none d-lg-block">Filter options</h2>
+          <section class="filter-section">
+            <div class="filter-title" id="l-phase">Phase</div>
+            <div id="f-phase" class="facet-group" role="group" aria-labelledby="l-phase"></div>
+          </section>
+          <section class="filter-section">
+            <div class="filter-title" id="l-status">Status</div>
+            <div id="f-status" class="facet-group" role="group" aria-labelledby="l-status"></div>
+          </section>
+          <section class="filter-section">
+            <div class="filter-title" id="l-study_type">Study type</div>
+            <div id="f-study_type" class="facet-group" role="group" aria-labelledby="l-study_type"></div>
+          </section>
+          <section class="filter-section" role="group" aria-labelledby="l-start-year">
+            <div class="filter-title" id="l-start-year">Start year</div>
             <div class="input-group input-group-sm">
               <input id="f-start_year_min" type="number" class="form-control" placeholder="from" aria-label="Start year from">
               <input id="f-start_year_max" type="number" class="form-control" placeholder="to" aria-label="Start year to">
             </div>
-          </fieldset>
-          <label for="f-randomized" class="form-label small fw-semibold mb-1">Randomized</label>
-          <select id="f-randomized" class="form-select form-select-sm mb-3">
-            <option value="">Any</option><option value="true">Yes</option><option value="false">No</option>
-          </select>
-          <label for="f-country" class="form-label small fw-semibold mb-1">Country with a site</label>
-          <div class="mb-3">
-            <input id="f-country" class="form-control form-control-sm" list="countries" placeholder="e.g. France">
+          </section>
+          <section class="filter-section">
+            <label for="f-randomized" class="filter-title d-block">Randomized</label>
+            <select id="f-randomized" class="form-select form-select-sm">
+              <option value="">Any</option><option value="true">Yes</option><option value="false">No</option>
+            </select>
+          </section>
+          <section class="filter-section">
+            <label for="f-country" class="filter-title d-block">Countries with a site</label>
+            <input id="f-country" class="form-control form-control-sm" list="countries" placeholder="Add a country, e.g. France">
             <div id="country-error" class="invalid-feedback">Not a country with a site.</div>
-          </div>
+          </section>
           <datalist id="countries"></datalist>
-          <p class="text-muted small mb-0 mt-3">Conditions, drugs and genes: pick them in the search box,
+          <p class="text-muted small mb-0 mt-2 px-1">Conditions, drugs and genes: pick them in the search box,
             or click one on a trial.</p>
+          <p class="text-muted small mb-0 mt-2 px-1">Pick several values of one filter to match any of them;
+            trials must match every filter.</p>
           <button type="button" class="btn btn-primary w-100 mt-3 d-lg-none" data-bs-dismiss="offcanvas"
                   data-bs-target="#sidebar">Show <span id="nresults">results</span></button>
         </div>
@@ -243,16 +255,18 @@
             <div class="row g-3">
               <div class="col-lg-4 stats-part"><h2 class="h6 small fw-semibold mb-1">Countries with the most trials</h2>
                 <div class="chart-box tall"><canvas id="c-countries"></canvas></div></div>
-              <div class="col-lg-4 stats-part"><h2 class="h6 small fw-semibold mb-1">Most studied conditions</h2>
-                <div class="chart-box tall"><canvas id="c-conditions"></canvas></div>
-                <div class="chart-find mt-1"><input type="search" class="form-control form-control-sm" data-role="condition"
+              <div class="col-lg-4 stats-part"><div class="d-flex align-items-center gap-2 mb-1">
+                <h2 class="h6 small fw-semibold mb-0 text-nowrap">Most studied conditions</h2>
+                <div class="chart-find flex-grow-1"><input type="search" class="form-control form-control-sm" data-role="condition"
                   placeholder="Find another condition" aria-label="Find a condition to filter by" autocomplete="off">
                   <div class="list-group shadow d-none"></div></div></div>
-              <div class="col-lg-4 stats-part"><h2 class="h6 small fw-semibold mb-1">Most tested drugs</h2>
-                <div class="chart-box tall"><canvas id="c-drugs"></canvas></div>
-                <div class="chart-find mt-1"><input type="search" class="form-control form-control-sm" data-role="drug"
+                <div class="chart-box tall"><canvas id="c-conditions"></canvas></div></div>
+              <div class="col-lg-4 stats-part"><div class="d-flex align-items-center gap-2 mb-1">
+                <h2 class="h6 small fw-semibold mb-0 text-nowrap">Most tested drugs</h2>
+                <div class="chart-find flex-grow-1"><input type="search" class="form-control form-control-sm" data-role="drug"
                   placeholder="Find another drug" aria-label="Find a drug to filter by" autocomplete="off">
                   <div class="list-group shadow d-none"></div></div></div>
+                <div class="chart-box tall"><canvas id="c-drugs"></canvas></div></div>
               <div class="col-md-4"><h2 class="h6 small fw-semibold mb-1">Phase</h2>
                 <div class="chart-box"><canvas id="c-phase"></canvas></div></div>
               <div class="col-md-4"><h2 class="h6 small fw-semibold mb-1">Status</h2>
@@ -291,10 +305,12 @@
 // Every read goes through /api.
 // Navigation state lives in the URL hash: #/?filters for the list, #/trial/<id> for a trial.
 
-const PAGE = 20, TEXT_CANDIDATES = 500, SHOWN_STATUSES = 6, SHOWN_SITES = 300;
+const PAGE = 20, TEXT_CANDIDATES = 500, SHOWN_FACETS = 5, SHOWN_SITES = 300;
 const FILTERS = ["text", "phase", "status", "study_type", "randomized", "start_year_min",
   "start_year_max", "condition", "drug", "gene", "country", "sort", "skip"];
 const INTS = ["phase", "start_year_min", "start_year_max", "skip"];
+// Filters that take several values; a trial matches any of them.
+const MULTI = ["phase", "status", "study_type", "condition", "drug", "gene", "country"];
 const SORTS = ["relevance", "newest", "oldest", "phase"];
 const LABELS = {condition: "Condition", drug: "Drug", gene: "Gene", country: "Country",
   text: "Text", phase: "Phase", status: "Status", study_type: "Type", randomized: "Randomized",
@@ -386,12 +402,15 @@ const ev = s => s ? `<button type="button" class="ev" data-ev="${esc(s)}" aria-l
 const table = (head, rows) => `<div class="table-responsive"><table class="table table-sm small-table mt-1">
   <thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
 const NCT = /^(?:clinicaltrials:)?(NCT\d{8})$/i;
+// Bare numbers of 5-8 digits are taken as PMIDs, so a year like 2019 stays a text search.
+const PMID = /^(?:pmid:?\s*|pubmed:)?(\d{5,8})$/i;
 const names = Object.create(null);  // CURIE -> name, for condition, drug and gene chips
 
 // path is under /api; ids in it go through enc, since result, arm and comparison ids hold a #.
 const enc = encodeURIComponent;
 async function api(path, params = {}) {
-  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ""));
+  const qs = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => [v].flat().map(x => [k, x]))
+    .filter(([, v]) => v != null && v !== ""));
   // ponytail: the trial page draws once every source settles; a hung one fails after 30 s into Retry. Render per source if 30 s is too long.
   try {
     const r = await fetch(`/api/${path}?${qs}`, {signal: AbortSignal.timeout(30000)});
@@ -415,8 +434,14 @@ let keepPending = false; // the next route came from setFilter, so a pending cou
 function parseHash() {
   const h = location.hash.slice(1), i = h.indexOf("?");
   const path = (i < 0 ? h : h.slice(0, i)) || "/";
-  const params = Object.fromEntries(new URLSearchParams(i < 0 ? "" : h.slice(i + 1)));
+  const search = new URLSearchParams(i < 0 ? "" : h.slice(i + 1));
+  const params = Object.fromEntries(search);
+  for (const k of MULTI) {
+    const vs = [...new Set(search.getAll(k))].filter(v => v !== "" && (k !== "phase" || /^-?\d+$/.test(v)));
+    if (vs.length) params[k] = vs; else delete params[k];
+  }
   for (const k of Object.keys(params)) {
+    if (MULTI.includes(k)) continue;
     const v = params[k];
     // Only values the API accepts and the page can show (a switch is either on or absent).
     if (!FILTERS.includes(k) || v === "" || (INTS.includes(k) && !/^-?\d+$/.test(v)) ||
@@ -428,10 +453,15 @@ function parseHash() {
 }
 
 function listHash(params) {
-  const p = Object.entries(params).filter(([k, v]) => FILTERS.includes(k) && v !== "" && v != null &&
-    !(k === "skip" && !+v));
+  const p = Object.entries(params).flatMap(([k, v]) => [v].flat().map(x => [k, x]))
+    .filter(([k, v]) => FILTERS.includes(k) && v !== "" && v != null && !(k === "skip" && !+v));
   return "#/" + (p.length ? "?" + new URLSearchParams(p) : "");
 }
+
+// A multi-value filter's values from the current list, with value added or, if there, removed.
+const has = (params, key, v) => (params[key] || []).includes(String(v));
+const toggled = (key, v) => ({[key]: has(lastList, key, v) ? lastList[key].filter(x => x !== String(v))
+  : [...(lastList[key] || []), String(v)]});
 
 function setFilter(changes, fresh = false) {
   const params = {...(fresh ? {} : lastList), ...changes};
@@ -576,26 +606,26 @@ function trialCard(t) {
     </div></div></article>`;
 }
 
-let expanded = false;    // all statuses shown
+const expanded = {};     // facet key -> all its values shown
 let focusFacet = null;   // {key, value} of the facet button last pressed
 function renderFacet(key, values, params, fmt) {
   const group = $(`f-${key}`);
-  const isActive = v => params[key] != null && String(params[key]) === String(v);
+  const isActive = v => v != null && has(params, key, v);
   // A filter with no trials under the other filters still shows, so it can be removed here.
-  if (params[key] != null && !values.some(([v]) => isActive(v))) values = [...values, [params[key], 0]];
-  const activeIndex = values.findIndex(([v]) => isActive(v));
+  const shown = new Set(values.map(([v]) => String(v)));
+  values = [...values, ...(params[key] || []).filter(v => !shown.has(v)).map(v => [key === "phase" ? +v : v, 0])];
   group.innerHTML = values.map(([v, n], i) => {
-    const extra = key === "status" && i >= SHOWN_STATUSES && i !== activeIndex ? "extra" : "";
+    const active = isActive(v);
+    const extra = i >= SHOWN_FACETS && !active ? "extra" : "";
     if (v == null) return `<div class="facet-row unknown ${extra}"><span>Unknown</span><span class="text-nowrap">${n.toLocaleString()}</span></div>`;
-    const active = i === activeIndex;
     return `<button type="button" class="facet-row ${active ? "active" : ""} ${extra}" aria-pressed="${active}"
       data-key="${key}" data-value="${esc(v)}" title="${active ? "Remove this filter" : "Filter"}">
       <span>${esc(fmt(v))}</span><span class="text-nowrap">${active ? '<i class="bi bi-x-lg" aria-hidden="true"></i> ' : ""}${n.toLocaleString()}</span></button>`;
   }).join("") || `<div class="small text-muted">none</div>`;
   if (group.querySelector(".extra")) {
-    group.classList.toggle("collapsed", !expanded);
-    group.insertAdjacentHTML("beforeend", `<button type="button" class="btn btn-link btn-sm p-0 more-statuses">
-      ${expanded ? "Show fewer" : `Show all ${values.length}`}</button>`);
+    group.classList.toggle("collapsed", !expanded[key]);
+    group.insertAdjacentHTML("beforeend", `<button type="button" class="btn btn-link btn-sm p-0 more-facets"
+      data-facet="${key}" aria-expanded="${!!expanded[key]}">${expanded[key] ? "See fewer" : `See more (${group.querySelectorAll(".extra").length})`}</button>`);
   }
   // Redrawing drops keyboard focus; put it back on the facet the user just pressed.
   if (focusFacet?.key === key &&
@@ -624,22 +654,24 @@ function renderPager(skip, total, params) {
 
 function renderChips(params, token) {
   const keys = Object.keys(params).filter(k => LABELS[k]);
-  $("nfilters").textContent = keys.length ? `(${keys.length})` : "";
+  const chips = keys.flatMap(k => [params[k]].flat().map((v, i) => [k, v, i]));
+  $("nfilters").textContent = chips.length ? `(${chips.length})` : "";
   const draw = () => {
-    $("chips").innerHTML = keys.map(k => {
-      let v = params[k];
+    $("chips").innerHTML = chips.map(([k, v, i]) => {
+      const value = v;
       if (k === "phase") v = phaseName(+v);
       else if (k === "status" || k === "study_type") v = human(v);
       else if (k === "randomized") v = v === "true" ? "yes" : "no";
       else if (k === "condition" || k === "drug" || k === "gene") v = names[v] || v;
       const label = LABELS[k] + (v ? ": " + v : "");
-      return `<span class="badge rounded-pill text-bg-dark d-inline-flex align-items-center gap-1 text-wrap text-start">${esc(label)}
+      return (i ? `<span class="small text-muted align-self-center">or</span>` : "") +
+        `<span class="badge rounded-pill text-bg-dark d-inline-flex align-items-center gap-1 text-wrap text-start">${esc(label)}
         <button type="button" class="btn-close btn-close-white" style="font-size:.9rem" data-remove="${k}"
-          aria-label="Remove filter ${esc(label)}"></button></span>`;
-    }).join("") + (keys.length > 1 ? `<a href="#/" class="small ms-1 align-self-center">Clear all</a>` : "");
+          ${MULTI.includes(k) ? `data-value="${esc(value)}"` : ""} aria-label="Remove filter ${esc(label)}"></button></span>`;
+    }).join("") + (chips.length > 1 ? `<a href="#/" class="small ms-1 align-self-center">Clear all</a>` : "");
   };
   draw();
-  const missing = ["condition", "drug", "gene"].map(k => params[k]).filter(c => c && !names[c]);
+  const missing = ["condition", "drug", "gene"].flatMap(k => params[k] || []).filter(c => !names[c]);
   if (missing.length) Promise.all(missing.map(c => api(`entities/${enc(c)}`)
       .then(e => { if (e?.name) names[c] = e.name; }).catch(() => {})))
     .then(() => { if (token === nav) draw(); });
@@ -647,7 +679,7 @@ function renderChips(params, token) {
 
 function syncInputs(params) {
   for (const k of ["start_year_min", "start_year_max", "randomized"]) $(`f-${k}`).value = params[k] || "";
-  $("f-country").value = pendingCountry ?? params.country ?? "";
+  $("f-country").value = pendingCountry ?? "";
   countryInvalid(false);
 }
 
@@ -683,8 +715,9 @@ async function renderTrial(id, token) {
   trialSites = sites;
   const listLost = !pubs && !own ? "the trial's linked papers and registry results"
     : !pubs ? "the trial's linked papers" : !own ? "the trial's registry results" : "";
-  const pubsOk = !!pubs;
   pubs ||= []; own ||= [];
+  pubById.clear();
+  pubs.forEach(p => pubById.set(p.id, p));
   document.title = `${nct(id)}${t.title ? `: ${t.title}` : ""} — trialkg explorer`;
 
   // Results papers (PubMed names the trial, or the registry lists it as a result) are merged;
@@ -721,10 +754,8 @@ async function renderTrial(id, token) {
   const ents = [...diseases.map(e => entButton(e, "condition")), ...drugs.map(e => entButton(e, "drug"))].join("");
   const n = (k, one, many = one + "s") => `${k.toLocaleString()} ${k === 1 ? one : many}`;
   const shown = Math.min(papers.length, MAX_COMBINED);
-  const parts = (k, regOk) => [regOk && "the registry record", k && `<span class="badge soft-count">${papers.length > MAX_COMBINED
-    ? `${k} of the ${papers.length.toLocaleString()} papers on this trial (the earliest by PubMed ID; the rest are under Papers)` : n(k, "paper") + " on this trial"}</span>`].filter(Boolean);
-  const links = list => capped(null, list.map(p =>
-    `<a class="me-2" target="_blank" rel="noopener" href="${pubmedUrl(p.id)}">PMID ${esc(pmid(p.id))}</a>`), 20, "papers");
+  const links = (list, flags) => capped(null, list.map(p =>
+    `<div class="paper-link"><a target="_blank" rel="noopener" href="${pubmedUrl(p.id)}">PMID ${esc(pmid(p.id))}</a>${paperLabels(p.id, flags)}</div>`), 20, "papers");
   // Why the linked papers are or are not merged, in one sentence.
   // c: "combined here", "to be combined here" when some could not be read, or "" when a note below says which are not
   const accounting = (c = "combined here") => {
@@ -747,28 +778,20 @@ async function renderTrial(id, token) {
     reg.recruitment_channel && `Recruited via ${esc(reg.recruitment_channel)}`,
   ].filter(Boolean).join(" · ");
 
-  // The other linked papers by kind: [short form inside a bracket, whole form when it is the only kind].
-  const otherKinds = () => [background.length && [`${background.length} background`, n(background.length, "background reference")],
-    emptyPapers.length && [`${emptyPapers.length} empty`, `${n(emptyPapers.length, papers.length ? "other paper" : "linked paper")}, empty`],
-  ].filter(Boolean).map(([short, whole = short]) => [short, whole]);
-  const otherPapers = () => { const kinds = otherKinds(); return kinds.length > 1
-    ? `${n(pubs.length - papers.length, papers.length ? "other paper" : "linked paper")} (${kinds.map(([short]) => short).join(", ")})`
-    : kinds[0][1]; };
-  // What the results card is made of, for k papers actually combined (fewer when some could not be read).
-  // lost: why some sources are missing, e.g. "1 paper on this trial could not be loaded".
-  const intro = (k, lost = "", regOk = !!reg, pooled = false, tabbed = false) => {
-    const combined = parts(k, regOk).length;
-    const lede = combined ? `${parts(k, regOk).length > 1 ? "Combined from" : "From"} ${parts(k, regOk).join(" and ")}. `
-      : lost ? `${lost.charAt(0).toUpperCase()}${lost.slice(1)}. ` : !pubs.length
-      ? "This trial has no registry results record and no linked papers. " : "No results were extracted for this trial. ";
+  // The linked papers by tag, as the data records it: result, derived, background, or PubMed when only a PubMed search found it.
+  const byTag = pubs.reduce((a, p) => { const k = refTag(p) || "PubMed"; a[k] = (a[k] || 0) + 1; return a; }, {});
+  const tagCounts = ["result", "derived", "background", "PubMed"].filter(k => byTag[k]).map(k => `<strong>${byTag[k].toLocaleString()} ${k}</strong>`).join(", ");
+  // Where the results come from, as facts: the registry record, the linked papers and their tags. The rest is per paper.
+  // k: papers actually combined (fewer when some could not be read); lost: what failed to load, e.g. "1 paper on this trial could not be loaded".
+  const intro = (k, lost = "", regOk = !!reg, pooled = false) => {
+    const sources = [regOk && "the <strong>registry record</strong>", pubs.length && `<strong>${n(pubs.length, "paper")}</strong>`].filter(Boolean);
+    const combined = sources.length;
+    const lede = combined ? `From ${sources.join(" and ")}${pubs.length ? `: ${tagCounts}` : ""}. `
+      : lost ? `${lost.charAt(0).toUpperCase()}${lost.slice(1)}. ` : "This trial has no registry results record and no linked papers. ";
     const lostPill = combined && lost ? `<span class="badge soft-note">${lost.charAt(0).toUpperCase()}${lost.slice(1)}</span> ` : "";
     return `
     <div class="results-intro mb-2">
-    <p class="small text-muted mb-1">${lede}${lostPill}${
-      regOk && !papers.length && pubsOk ? `The registry record gives the design and eligibility; outcome values come only from results
-      papers, and ${pubs.length ? "no results paper has extracted results" : "none are linked"}. ` : ""}${
-      otherKinds().length ? `<span class="badge soft-count">${otherPapers()}</span>
-      ${pubs.length - papers.length === 1 ? "is" : "are"} under ${tabbed ? '<button type="button" class="btn btn-link btn-sm p-0 align-baseline go-tab" data-tab="tab-papers">Papers</button>' : "Papers"}.` : ""}</p>
+    <p class="small text-muted mb-1">${lede}${lostPill}</p>
     ${regOk || k ? `<p class="small text-muted mb-0">${k
       ? `Values are as stated in the abstract${pooled ? "; some pool several trials" : ""}. ` : ""}<span class="ev-demo"
       aria-hidden="true">?</span><span class="visually-hidden">${k ? "the" : "The"} Show source sentence button</span>${k
@@ -800,7 +823,7 @@ async function renderTrial(id, token) {
       ${background.length ? `<div class="sub-block"><p class="text-muted mb-1">Background references (${background.length}): the registry cites ${background.length === 1
         ? "it" : "them"} for context, not as results, so what was extracted is not shown.</p>${links(background)}</div>` : ""}
       ${emptyPapers.length ? `<div class="sub-block"><p class="text-muted mb-1 mt-2">Linked results papers with nothing extracted (${emptyPapers.length}): nothing
-        was extracted from ${emptyPapers.length === 1 ? "its abstract, or it has" : "their abstracts, or they have"} not been processed.</p>${links(emptyPapers)}</div>` : ""}
+        was extracted from ${emptyPapers.length === 1 ? "its abstract, or it has" : "their abstracts, or they have"} not been processed.</p>${links(emptyPapers, ["nothing extracted"])}</div>` : ""}
       </section>` : ""}`};
   }
 
@@ -960,8 +983,17 @@ const firstSentence = text => { if (text.length <= 160) return text;
 const studyInfo = text => (text || "").replace(/\s*\(\s*PMID:?\s*\d+\s*\)/gi, "").replace(/(\(\s*)PMID:?\s*\d+[\s,;]+/gi, "$1")
   .replace(/[\s,;]+PMID:?\s*\d+(?=\s*\))/gi, "").replace(/\s*\bPMID:?\s*\d+[.:]?/gi, "").replace(/\s+([.,;])/g, "$1").replace(/\s{2,}/g, " ").trim();  // the link names the PMID
 // The section heading already says how a paper is linked; only a mixed link adds to it.
-const paperCard = (p, open) => `<details class="paper border rounded mb-2" data-pmid="${esc(pmid(p.id))}"${open ? " open" : ""}>
-  <summary class="px-3 py-2"><span class="fw-semibold">PMID ${esc(pmid(p.id))}</span>${p.study_info
+// A paper's link to the trial as the data records it: who listed it (the registry, a PubMed search) and the
+// registry's tag for it. flags add what the page found about it, e.g. "review".
+const REF_TAGS = ["RESULT", "DERIVED", "BACKGROUND"];
+const SOURCE_NAMES = {ctgov: "ClinicalTrials.gov", pubmed: "PubMed"};
+const pubById = new Map();  // paper id -> its row from the trial's /publications, for its labels
+const refTag = p => REF_TAGS.find(r => p.ref_types?.includes(r))?.toLowerCase();
+const paperLabels = (id, flags = []) => { const p = pubById.get(id);
+  return [p && [(p.sources || []).map(x => SOURCE_NAMES[x] || x).join(" + "), refTag(p)].filter(Boolean).join(" · "), ...flags]
+    .filter(Boolean).map(x => ` <span class="badge soft-note">${esc(x)}</span>`).join(""); };
+const paperCard = (p, open, flags) => `<details class="paper border rounded mb-2" data-pmid="${esc(pmid(p.id))}"${open ? " open" : ""}>
+  <summary class="px-3 py-2"><span class="fw-semibold">PMID ${esc(pmid(p.id))}</span>${paperLabels(p.id, flags)}${p.study_info
       ? ` <span class="small snippet">${esc(firstSentence(studyInfo(p.study_info)))}</span>` : ""}
     <span class="paper-counts small text-muted"></span><span class="find-in small"></span></summary>
   <div class="paper-body px-3 pb-3"></div></details>`;
@@ -1148,13 +1180,10 @@ async function loadCombined(box, retry = false) {
       && !idsIn(t).some(y => near(y, me))
       && !/\bsystematic\b|meta-analy|case series|\b(data|results) (from|of)\b|\b(two|three|four|five|six|several|multiple|\d+) (\S+ ){0,4}(trials|studies)\b/i.test(t); });
   const apart = merged.map((p, i) => elsewhere[i] || review[i]);
-  const reviewIds = merged.filter((p, i) => review[i] && !elsewhere[i]).map(p => `PMID ${pmid(p.id)}`);
-  const elsewhereLost = [...merged.flatMap((p, i) => elsewhere[i] ? [`PMID ${pmid(p.id)} names ${andList(elsewhere[i])}, not combined`] : []),
-    ...reviewIds.length ? [`${andList(reviewIds)} ${reviewIds.length === 1 ? "is a review, not combined" : "are reviews, not combined"}`] : []];
   // The Papers tab has its own section for papers on another trial, so its note leaves them out.
   const lostOf = mine => [...mine, nFailed && `${pcount(nFailed, "paper", "papers")} on this trial could not be loaded`,
     unread.length && `nothing could be read from ${pcount(unread.length, "paper", "papers")} on this trial`].filter(Boolean).join("; ");
-  const paperLost = lostOf(elsewhereLost), tabLost = lostOf([]);
+  const tabLost = lostOf([]);
 
   // What kind of paper it is, from its whole design text: "a secondary analysis of ...", "pooled data from ...".
   const pooled = /\bpooled\s+(?:\w+\s+){0,2}(analys[ie]s|data)\b|\bpooling\s+(?:of\s+)?data\b|\bre-?analys[ie]s of (?:\w+\s+){0,3}trials\b|(?<!rigou?r of )\bsystematic (literature )?review\b|\bmeta-analy[sz]|\breview of (?:[^\s.;()]+\s+){0,6}(trials|studies)\b|\b(from|across|of) (the )?(two|three|four|five|six|\d+) (?:(?!prior|previous|antecedent|parent|core)[^\s.;()]+\s+){0,4}(trials|studies)\b/i;
@@ -1194,10 +1223,10 @@ async function loadCombined(box, retry = false) {
     return g.length > 110 ? `${g.slice(0, 109).replace(/\s+\S*$/, "")}…` : g;
   };
   const perPaper = (list, title, body, size, names = measured) => list.map((s, i) => list.length > 3
-    ? `<details class="res-block sub-block mt-2"${i ? "" : " open"}><summary class="small"><span class="fw-semibold src-label">${label(s)}</span> <span class="text-muted">(<span class="fold-n" data-label="${esc(size(s))}">${size(s)}</span>)${(g => g ? ` · ${esc(g)}` : "")(gist(s, names))}</span></summary>
+    ? `<details class="res-block sub-block mt-2"${i ? "" : " open"}><summary class="small"><span class="fw-semibold src-label">${label(s)}</span>${s.pmid ? paperLabels(`pubmed:${s.pmid}`) : ""} <span class="text-muted">(<span class="fold-n" data-label="${esc(size(s))}">${size(s)}</span>)${(g => g ? ` · ${esc(g)}` : "")(gist(s, names))}</span></summary>
       <p class="small mb-1">${s.info ? `<span class="text-muted">${esc(firstSentence(studyInfo(s.info)))}</span> ` : ""}<a href="${s.href}" target="_blank" rel="noopener">PMID ${esc(s.pmid)} on PubMed <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a></p>
       ${body(s)}</details>`
-    : sub(`${title(s)}${srcs.length > 1 ? ` · ${tag(s)}` : ""}`, body(s))).join("");
+    : sub(`${title(s)}${srcs.length > 1 ? ` · ${tag(s)}` : ""}${s.pmid ? paperLabels(`pubmed:${s.pmid}`) : ""}`, body(s))).join("");
   const distinct = (xs, name, one) => pcount(new Set(xs.flat().map(name)).size, one);
 
   // Arms: the registry's planned arms, each with its group as run when the names agree, then each paper's.
@@ -1331,18 +1360,18 @@ async function loadCombined(box, retry = false) {
 
   // Papers: which were combined, then the linked papers that are not.
   const unmerged = d.papers.slice(MAX_COMBINED);
-  const own = merged.filter((p, i) => !apart[i]), other = merged.filter((p, i) => elsewhere[i]), reviews = merged.filter((p, i) => review[i] && !elsewhere[i]);  // as reviewIds
+  const own = merged.filter((p, i) => !apart[i]), other = merged.filter((p, i) => elsewhere[i]), reviews = merged.filter((p, i) => review[i] && !elsewhere[i]);
   const sourcesList = merged.length ? `${own.length ? `<section class="mb-4"><h3 class="h6 section-title">Combined here (${papers.length < own.length ? `${papers.length} of ${own.length}` : papers.length})</h3>
     <ul class="small ps-3 mb-0">${merged.map((p, i) => { const s = papers.find(x => x.r === rs[i]);
-      return apart[i] ? "" : `<li class="mb-1">${s ? `${tag(s)}${s.info ? ` — ${esc(studyInfo(s.info))}` : ""}`
+      return apart[i] ? "" : `<li class="mb-1">${s ? `${tag(s)}${paperLabels(p.id)}${s.info ? ` — ${esc(studyInfo(s.info))}` : ""}`
         : `<a class="src-tag" href="${pubmedUrl(p.id)}" target="_blank" rel="noopener">PMID ${esc(pmid(p.id))}</a> — ${state[i] === "failed"
           ? "could not be loaded; Retry is above the tabs" : "nothing could be read from it"}`}</li>`; }).join("")}</ul></section>` : ""}
     ${other.length ? `<section class="mb-4"><h3 class="h6 section-title">Naming this trial but reporting another (${other.length})</h3>
       <p class="small text-muted note">${other.length === 1 ? "Its summary names" : "Each one's summary names"} a different trial rather than this one, so ${other.length === 1 ? "it is" : "they are"} not combined.</p>
-      ${other.map(p => paperCard(p, false)).join("")}</section>` : ""}
+      ${other.map(p => paperCard(p, false, [`names ${andList(elsewhere[merged.indexOf(p)])}`])).join("")}</section>` : ""}
     ${reviews.length ? `<section class="mb-4"><h3 class="h6 section-title">Reviews on this trial (${reviews.length})</h3>
       <p class="small text-muted note">A review summarises several studies, so ${reviews.length === 1 ? "its values are" : "their values are"} not combined with this trial's results.</p>
-      ${reviews.map(p => paperCard(p, false)).join("")}</section>` : ""}
+      ${reviews.map(p => paperCard(p, false, ["review"])).join("")}</section>` : ""}
     ${unmerged.length ? `<section class="mb-4"><h3 class="h6 section-title">More papers on this trial (${unmerged.length})</h3>
       <p class="small text-muted note">Only the first ${MAX_COMBINED} by PubMed ID are combined; open ${unmerged.length === 1 ? "this one" : "one"} to load what was extracted from it.</p>
       ${cappedCards(unmerged.map(p => paperCard(p, false)), "papers")}</section>` : ""}` : "";
@@ -1357,9 +1386,9 @@ async function loadCombined(box, retry = false) {
     ["papers", "Papers", papersTab],
   ].filter(([, , html]) => html);
   const regShown = !!registry && !!(regArms.length || regCrit.length || registry.genes.length);
-  const lost = [d.reg && !regd && "the registry record could not be loaded", registry && !regShown && (regFailed.length ? "part of the registry record could not be loaded" : "nothing was extracted from the registry record"),
-    d.listLost && `${d.listLost} could not be loaded`, paperLost].filter(Boolean).join(", and ");
-  if ($("res-intro")) $("res-intro").innerHTML = d.intro(papers.length, lost, regShown, papers.some(s => s.pooled), tabs.some(([k]) => k === "papers"));
+  const lost = [d.reg && !regd && "the registry record could not be loaded", registry && !regShown && regFailed.length && "part of the registry record could not be loaded",
+    d.listLost && `${d.listLost} could not be loaded`, tabLost].filter(Boolean).join(", and ");
+  if ($("res-intro")) $("res-intro").innerHTML = d.intro(papers.length, lost, regShown, papers.some(s => s.pooled));
   const notes = [failed.length && `Could not load ${esc(failed.join(", "))}${regShown || papers.length ? "; what loaded is shown" : ""}.
       <button type="button" class="btn btn-sm btn-outline-secondary ms-2 retry">Retry</button>`,
     unread.length && `Nothing could be read for ${esc(unread.join(", "))}.`].filter(Boolean);
@@ -1426,7 +1455,7 @@ document.addEventListener("shown.bs.tab", () => {
 // hidden in every tab, and each tab says how many matched. A row is also found by the arms it
 // has a value for and by its paper; a comparison's rows go together. Words match at their start,
 // a number matches whole ("26" is not "26.9"), and "26 weeks", "26-week" and "week 26" are one.
-const UNIT = ":is(tbody > tr, ul > li, details.paper, .gene-chips > *, .capped > a, .capped > .arm-card-col, .capped > .comparison-row)";
+const UNIT = ":is(tbody > tr, ul > li, details.paper, .gene-chips > *, .capped > a, .capped > .paper-link, .capped > .arm-card-col, .capped > .comparison-row)";
 const findUnits = el => [...el.querySelectorAll(UNIT)]
   .filter(u => !u.parentElement.closest("details.paper"));
 const countable = u => !u.dataset.g || !!u.querySelector("td[rowspan]");
@@ -1690,14 +1719,14 @@ function trialChart(id, title, {pick, ...cfg}) {
 function drawFacetCharts(facets, params) {
   for (const [key, type, fmt, title] of [["phase", "bar", phaseName, "Phase"],
       ["status", "doughnut", human, "Status"], ["study_type", "pie", human, "Study type"]]) {
-    const rows = facets[key], on = params[key];
+    const rows = facets[key], on = params[key];  // the values picked, or undefined
     overviewChart(`c-${key}`, title, barConfig({type,
       labels: rows.map(([v]) => v == null ? "Unknown" : fmt(v)), values: rows.map(([, n]) => n),
       colors: rows.map(([v], i) => v == null ? "#ced4da" :
-        fade(type === "bar" ? PALETTE[0] : PALETTE[i % PALETTE.length], on != null && String(v) !== String(on))),
+        fade(type === "bar" ? PALETTE[0] : PALETTE[i % PALETTE.length], on && !has(params, key, v))),
       pick: i => {
         const v = rows[i][0];
-        if (v != null) setFilter({[key]: String(v) === String(params[key]) ? "" : v});
+        if (v != null) setFilter(toggled(key, v));
       }}));
   }
 }
@@ -1763,18 +1792,18 @@ function drawStats(s, params) {
 
   overviewChart("c-countries", "Countries with the most trials", barConfig({horizontal: true,
     labels: s.countries.map(([c]) => c), values: s.countries.map(([, n]) => n),
-    colors: s.countries.map(([c]) => fade(PALETTE[1], params.country && c !== params.country)),
-    pick: i => setFilter({country: s.countries[i][0] === params.country ? "" : s.countries[i][0]})}));
+    colors: s.countries.map(([c]) => fade(PALETTE[1], params.country && !has(params, "country", c))),
+    pick: i => setFilter(toggled("country", s.countries[i][0]))}));
   for (const [kind, id, title, color] of [["condition", "c-conditions", "Most studied conditions", PALETTE[2]],
       ["drug", "c-drugs", "Most tested drugs", PALETTE[3]]]) {
     const rows = s[`${kind}s`];
     overviewChart(id, title, barConfig({horizontal: true,
       labels: rows.map(e => e.name || e.id), values: rows.map(e => e.n),
-      colors: rows.map(e => fade(color, params[kind] && e.id !== params[kind])),
+      colors: rows.map(e => fade(color, params[kind] && !has(params, kind, e.id))),
       pick: i => {
         const e = rows[i];
         names[e.id] = e.name || e.id;
-        setFilter({[kind]: e.id === params[kind] ? "" : e.id});
+        setFilter(toggled(kind, e.id));
       }}));
   }
 }
@@ -2078,6 +2107,13 @@ $("overview").addEventListener("toggle", () => {
 let suggestTimer, suggestSeq = 0;  // a reply whose seq is stale never opens the dropdown
 const hideSuggest = () => { clearTimeout(suggestTimer); suggestSeq++; $("suggest").classList.add("d-none"); };
 const onTrialPage = () => parseHash().path.startsWith("/trial/");
+const pmidTrials = pmid => api(`publications/${pmid}/trials`).catch(() => []);
+const pmidRows = (pmid, trials) => trials.length ? trials.map(t => `<button type="button"
+    class="list-group-item list-group-item-action small" data-trial="${esc(t.id)}">
+    <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Open trial ${esc(t.id.replace(/^clinicaltrials:/, ""))}
+    <span class="text-muted">· PMID ${pmid} · source: ${esc([t.sources.map(x => SOURCE_NAMES[x] || x).join(" + "), refTag(t)].filter(Boolean).join(" · "))}</span>
+    <div class="text-muted text-truncate">${esc(t.title || "")}</div></button>`).join("")
+  : `<div class="list-group-item small text-muted">No trial is linked to PMID ${pmid}</div>`;
 
 $("q").addEventListener("input", () => {
   hideSuggest();
@@ -2092,13 +2128,15 @@ $("q").addEventListener("input", () => {
     return;
   }
   suggestTimer = setTimeout(async () => {
-    const hits = await api("entities", {text, limit: 8}).catch(() => []);
+    const pm = text.match(PMID);
+    const [hits, trials] = await Promise.all([api("entities", {text, limit: 8}).catch(() => []), pm && pmidTrials(pm[1])]);
     if (seq !== suggestSeq || document.activeElement !== $("q")) return;
     // The row applies the entity's most common role; other roles get their own small button.
     const roles = e => [["condition", e.conditions, "trials"], ["drug", e.drugs, "trials"], ["gene", e.genes, "results"]]
       .filter(r => r[1]).sort((a, b) => b[1] - a[1]);
     const attrs = (e, kind) => `data-kind="${kind}" data-id="${esc(e.id)}" data-name="${esc(e.name)}" data-pick="1"`;
-    $("suggest").innerHTML = meaning(`<i class="bi bi-stars" aria-hidden="true"></i> Search trials by meaning: <em>${esc(text)}</em>`) +
+    $("suggest").innerHTML = (pm ? pmidRows(pm[1], trials) : "") +
+      meaning(`<i class="bi bi-stars" aria-hidden="true"></i> Search trials by meaning: <em>${esc(text)}</em>`) +
       hits.map(e => {
         const [[kind, n, what], ...rest] = roles(e);
         return `<div class="list-group-item small d-flex flex-wrap align-items-center gap-2 p-0 pe-2">
@@ -2111,16 +2149,25 @@ $("q").addEventListener("input", () => {
   }, 250);
 });
 
-function submitSearch() {
+async function submitSearch(byMeaning = false) {
   const text = $("q").value.trim();
   hideSuggest();
-  const m = text.match(NCT);
+  const m = text.match(NCT), pm = !byMeaning && text.match(PMID);
+  if (pm) {  // one linked trial opens; several are listed; none falls through to a text search
+    const seq = suggestSeq, trials = await pmidTrials(pm[1]);
+    if (seq !== suggestSeq) return;
+    if (trials.length === 1) return void (location.hash = `#/trial/${trials[0].id}`);
+    if (trials.length) {
+      $("suggest").innerHTML = pmidRows(pm[1], trials);
+      return $("suggest").classList.remove("d-none");
+    }
+  }
   if (m) location.hash = `#/trial/clinicaltrials:${m[1].toUpperCase()}`;
   // A new text sorts by relevance; clearing the text keeps the chosen sort.
   else setFilter({text, ...(text && text !== lastList.text ? {sort: ""} : {})}, onTrialPage());
 }
 
-$("go").onclick = submitSearch;
+$("go").onclick = () => submitSearch();
 $("q").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) submitSearch(); });
 $("search-wrap").addEventListener("keydown", e => {
   if (e.key === "Escape") { hideSuggest(); $("q").focus(); return; }
@@ -2171,10 +2218,11 @@ for (const box of document.querySelectorAll(".chart-find")) {
 // ---------- one delegated click handler ----------
 
 document.addEventListener("click", e => {
-  const el = e.target.closest("[data-kind], .facet-row[data-key], [data-remove], [data-tile], #meaning, .retry, .more-statuses, .more-sites, .sites-toggle, .show-all, .ev, .load-unopened, .go-tab");
+  const el = e.target.closest("[data-kind], .facet-row[data-key], [data-remove], [data-tile], #meaning, .retry, .more-facets, .more-sites, .sites-toggle, .show-all, .ev, .load-unopened, .go-tab, [data-trial]");
   if (!el) return;
   e.preventDefault();
-  if (el.id === "meaning") return submitSearch();
+  if (el.id === "meaning") return submitSearch(true);
+  if (el.dataset.trial) { hideSuggest(); return void (location.hash = `#/trial/${el.dataset.trial}`); }
   if (el.classList.contains("ev")) return showTip(el);  // a tap on a touch screen
   // Retry re-runs only what failed: one paper, the trial's failed sources, the overview, or else the page.
   if (el.classList.contains("load-unopened")) return loadUnopened(el);
@@ -2216,25 +2264,29 @@ document.addEventListener("click", e => {
   if (el.dataset.kind) {
     names[el.dataset.id] = el.dataset.name || el.dataset.id;
     hideSuggest();
-    const changes = {[el.dataset.kind]: el.dataset.id};
+    // From a trial page, an entity starts a fresh list; on the list it adds to that filter's values.
+    const kind = el.dataset.kind, picked = onTrialPage() ? [] : lastList[kind] || [];
+    const changes = {[kind]: picked.includes(el.dataset.id) ? picked : [...picked, el.dataset.id]};
     // A suggestion replaces the typed text; a badge on a trial keeps the current text filter.
     if (el.dataset.pick) { changes.text = ""; $("q").value = ""; }
-    // From a trial page, an entity starts a fresh list; on the list it narrows it.
     return setFilter(changes, onTrialPage());
   }
   if (el.dataset.key) {
     focusFacet = {key: el.dataset.key, value: el.dataset.value};
-    return setFilter({[el.dataset.key]: el.classList.contains("active") ? "" : el.dataset.value});
+    return setFilter(toggled(el.dataset.key, el.dataset.value));
   }
-  if (el.dataset.remove) return setFilter({[el.dataset.remove]: ""});
+  if (el.dataset.remove) return setFilter("value" in el.dataset ? toggled(el.dataset.remove, el.dataset.value)
+    : {[el.dataset.remove]: ""});
   if (el.dataset.tile) {
     focusTile = el.dataset.tile;
     return setFilter({[el.dataset.tile]: el.getAttribute("aria-pressed") === "true" ? "" : "true"});
   }
-  if (el.classList.contains("more-statuses")) {
-    expanded = !expanded;
-    $("f-status").classList.toggle("collapsed", !expanded);
-    el.textContent = expanded ? "Show fewer" : `Show all ${$("f-status").querySelectorAll(".facet-row").length}`;
+  if (el.classList.contains("more-facets")) {
+    const key = el.dataset.facet, group = $(`f-${key}`);
+    expanded[key] = !expanded[key];
+    group.classList.toggle("collapsed", !expanded[key]);
+    el.setAttribute("aria-expanded", expanded[key]);
+    el.textContent = expanded[key] ? "See fewer" : `See more (${group.querySelectorAll(".facet-row.extra").length})`;
   }
   if (el.classList.contains("more-sites")) {
     $("trial-sites").querySelector("ul").innerHTML = trialSites.map(siteRow).join("");
@@ -2301,8 +2353,8 @@ async function applyCountry() {
   const bad = Boolean(typed && list.length && !match);
   countryInvalid(bad);
   if (bad) return;
-  input.value = match || typed;
-  if ((match || typed) !== (lastList.country || "")) setFilter({country: match || typed});
+  input.value = "";
+  if (typed && !has(lastList, "country", match || typed)) setFilter(toggled("country", match || typed));
 }
 $("f-country").onchange = applyCountry;
 // Chrome fires input, not change, when a datalist option is picked. Typing cancels a

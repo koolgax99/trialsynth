@@ -221,6 +221,25 @@ def get_trial_result_for_pmid(
 
 
 @query
+def get_trials_for_publication(
+    pmid: Pmid, *, client: Neo4jClient
+) -> list[dict]:
+    """Return the trials a paper is linked to, one row each: id, title and
+    the sources and ref_types of the links."""
+    return _rows(
+        client,
+        """\
+        MATCH (t:ClinicalTrial)-[r:has_publication]->
+              (:Publication {id: $pub_id})
+        RETURN t.id AS id, t.title AS title,
+               collect(DISTINCT r.source) AS sources,
+               collect(DISTINCT r.ref_type) AS ref_types
+        ORDER BY id""",
+        pub_id=f"pubmed:{pmid}",
+    )
+
+
+@query
 def get_trial_result_for_trial(
     trial: Trial, *, client: Neo4jClient
 ) -> list[Node]:
@@ -478,25 +497,32 @@ TextFilter = Annotated[
         f"{_TEXT_CANDIDATES} closest trials and papers"
     ),
 ]
+# A list filter matches trials with any of its values; different filters
+# must all match.
 PhaseFilter = Annotated[
-    int | None, Field(description="Highest phase, 0-4; -1 for none")
+    list[int] | None,
+    Field(description="Highest phases, 0-4; -1 for none"),
 ]
-StatusFilter = Annotated[str | None, Field(description="e.g. completed")]
+StatusFilter = Annotated[
+    list[str] | None, Field(description="Statuses, e.g. completed")
+]
 StudyTypeFilter = Annotated[
-    str | None, Field(description="e.g. interventional")
+    list[str] | None, Field(description="Study types, e.g. interventional")
 ]
-ConditionFilter = Annotated[str | None, Field(description="Condition CURIE")]
-DrugFilter = Annotated[str | None, Field(description="Drug CURIE")]
+ConditionFilter = Annotated[
+    list[str] | None, Field(description="Condition CURIEs")
+]
+DrugFilter = Annotated[list[str] | None, Field(description="Drug CURIEs")]
 GeneFilter = Annotated[
-    str | None,
+    list[str] | None,
     Field(
-        description="Gene CURIE a registry or paper result requires for "
+        description="Gene CURIEs a registry or paper result requires for "
         "inclusion"
     ),
 ]
 CountryFilter = Annotated[
-    str | None,
-    Field(description="Country with at least one site, e.g. France"),
+    list[str] | None,
+    Field(description="Countries with at least one site, e.g. France"),
 ]
 Sort = Annotated[
     str,
@@ -520,7 +546,8 @@ def _match_trials(params: dict) -> tuple[str, str, dict]:
     """
     from trialsynth.trialkg.embed import embed
 
-    params = dict(params)
+    # An empty list filter is no filter.
+    params = {k: None if v == [] else v for k, v in params.items()}
     text = params.get("text")
     lines, where = [], []
     if text:
@@ -544,24 +571,26 @@ def _match_trials(params: dict) -> tuple[str, str, dict]:
     for key, pattern in [
         (
             "condition",
-            "(t:ClinicalTrial)-[:has_condition]->"
-            "(:BioEntity {id: $condition})",
+            "(t:ClinicalTrial)-[:has_condition]->(e:BioEntity)\n"
+            "WHERE e.id IN $condition",
         ),
         (
             "drug",
-            "(t:ClinicalTrial)-[:has_intervention]->(:BioEntity {id: $drug})",
+            "(t:ClinicalTrial)-[:has_intervention]->(e:BioEntity)\n"
+            "WHERE e.id IN $drug",
         ),
         # The registry result, or a paper reporting the trial's results.
         (
             "gene",
             "(t:ClinicalTrial)-[pubs:has_publication*0..1]->()"
             "-[:has_trial_result]->()"
-            "-[:has_genetic_criterion]->(:BioEntity {id: $gene})\n"
-            f"WHERE all(r IN pubs WHERE {RESULTS_LINK})",
+            "-[:has_genetic_criterion]->(e:BioEntity)\n"
+            f"WHERE e.id IN $gene AND all(r IN pubs WHERE {RESULTS_LINK})",
         ),
         (
             "country",
-            "(t:ClinicalTrial)-[:has_site]->(:TrialSite {country: $country})",
+            "(t:ClinicalTrial)-[:has_site]->(s:TrialSite)\n"
+            "WHERE s.country IN $country",
         ),
     ]:
         if params.get(key):
@@ -579,7 +608,7 @@ def _match_trials(params: dict) -> tuple[str, str, dict]:
         where.append("t.start_year <= $start_year_max")
     lines.append("WITH t, score" if text else "WITH t, 0 AS score")
     facet_where = [
-        f"t.{key} = ${key}" for key in _FACETS if params.get(key) is not None
+        f"t.{key} IN ${key}" for key in _FACETS if params.get(key) is not None
     ]
     body = "\n".join(lines)
     match = body + ("\nWHERE " + "\nAND ".join(where) if where else "")
@@ -610,8 +639,9 @@ def browse_trials(
     *,
     client: Neo4jClient,
 ) -> dict[str, Any]:
-    """Return one page of trials matching every given filter, the total, and
-    counts by phase, status and study type over all matches."""
+    """Return one page of trials matching every given filter (any one value
+    of a list filter), the total, and counts by phase, status and study type
+    over all matches."""
     if sort == "relevance" and not text:
         sort = "newest"
     # Facet counts leave out the facet filters, so the other values of a facet
@@ -649,7 +679,7 @@ def browse_trials(
     )
 
     def matches(row, keys):
-        return all(row[k] == selected[k] for k in keys if k in selected)
+        return all(row[k] in selected[k] for k in keys if k in selected)
 
     counts = {key: {} for key in _FACETS}
     for row in facets:
@@ -691,8 +721,13 @@ def trial_stats(
     """Summarize all trials matching the browse_trials filters: trials by
     start year, the countries, conditions and drugs with the most trials, and
     how many are randomized."""
+    # Lists become sorted tuples, so the cache can key on them.
     filters = tuple(
-        sorted((k, v) for k, v in locals().items() if k != "client")
+        sorted(
+            (k, tuple(sorted(v)) if isinstance(v, list) else v)
+            for k, v in locals().items()
+            if k != "client"
+        )
     )
     return _trial_stats(filters, client)
 
@@ -700,7 +735,9 @@ def trial_stats(
 # ponytail: cached; loading a release restarts the app.
 @lru_cache(maxsize=256)
 def _trial_stats(filters: tuple, client: Neo4jClient) -> dict[str, Any]:
-    _, match, params = _match_trials(dict(filters))
+    _, match, params = _match_trials(
+        {k: list(v) if isinstance(v, tuple) else v for k, v in filters}
+    )
     years = _rows(
         client,
         match
